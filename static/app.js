@@ -288,11 +288,11 @@
     if (customFmt) {
       args.push("-f", customFmt);
     } else if (fmt === "m4a") {
-      args.push("-f", "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio/best");
+      args.push("-f", "bestaudio[ext=m4a][acodec^=mp4a][audio_channels<=?2]/bestaudio[ext=m4a][acodec^=mp4a]/bestaudio[acodec=opus]/bestaudio/best");
     } else if (fmt === "opus") {
-      args.push("-f", "bestaudio[acodec=opus]/bestaudio/best");
+      args.push("-f", "bestaudio[acodec=opus][audio_channels<=?2]/bestaudio[acodec=opus]/bestaudio/best");
     } else {
-      args.push("-f", "bestaudio/best");
+      args.push("-f", "bestaudio[acodec=opus][audio_channels<=?2]/bestaudio[acodec^=mp4a][audio_channels<=?2]/bestaudio/best");
     }
 
     args.push("-x", "--audio-format", fmt, "--audio-quality", fmt === "mp3" ? state.quality : "0");

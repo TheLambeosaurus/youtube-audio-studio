@@ -56,10 +56,15 @@ SESSION_TTL_SECONDS = max(300, int(os.environ.get("SESSION_TTL_HOURS", "168")) *
 MAX_CONCURRENT_DOWNLOADS = max(1, min(6, int(os.environ.get("MAX_CONCURRENT_DOWNLOADS", "2"))))
 FORCE_HOSTED_MODE = os.environ.get("HOSTED_MODE", "").strip().lower() in ("1", "true", "yes")
 ALLOW_REMOTE_BROWSER_COOKIES = os.environ.get("ALLOW_BROWSER_COOKIES", "").strip().lower() in ("1", "true", "yes")
+DEFAULT_COOKIES_FILE = os.environ.get("YTDLP_COOKIES_FILE", "").strip()
+DEFAULT_COOKIES_BROWSER = os.environ.get("YTDLP_COOKIES_BROWSER", "").strip().lower()
 LOGIN_WINDOW_SECONDS = 300
 LOGIN_MAX_FAILURES = 5
 
 _PARSE_OPTIONS_LOCK = threading.Lock()
+_INSPECT_CACHE_LOCK = threading.Lock()
+_INSPECT_CACHE: dict[tuple[str, bool], tuple[float, dict[str, Any]]] = {}
+INSPECT_CACHE_TTL_SECONDS = 600
 
 
 def get_auth_hint() -> str:
@@ -359,11 +364,25 @@ def build_ytdlp_cli_argv(
     if custom_format.strip():
         yt_format_spec = custom_format.strip()
     elif fmt == "m4a":
-        yt_format_spec = "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio/best"
+        # Prefer stereo native AAC in M4A; avoid IAMF/AC-3/EC-3 surround codecs that older FFmpeg builds reject
+        yt_format_spec = (
+            "bestaudio[ext=m4a][acodec^=mp4a][audio_channels<=?2]/"
+            "bestaudio[ext=m4a][acodec^=mp4a]/"
+            "bestaudio[acodec=opus][audio_channels<=?2]/"
+            "bestaudio[acodec=opus]/bestaudio/best"
+        )
     elif fmt == "opus":
-        yt_format_spec = "bestaudio[acodec=opus]/bestaudio/best"
+        yt_format_spec = (
+            "bestaudio[acodec=opus][audio_channels<=?2]/"
+            "bestaudio[acodec=opus]/"
+            "bestaudio[acodec^=mp4a][audio_channels<=?2]/bestaudio/best"
+        )
     else:
-        yt_format_spec = "bestaudio/best"
+        yt_format_spec = (
+            "bestaudio[acodec=opus][audio_channels<=?2]/"
+            "bestaudio[acodec^=mp4a][audio_channels<=?2]/"
+            "bestaudio[acodec=opus]/bestaudio[acodec^=mp4a]/bestaudio/best"
+        )
 
     argv: list[str] = []
     if not has_user_format_spec:
@@ -1082,38 +1101,90 @@ class DownloadManager:
         emit(force=True)
 
         parsed = parse_ytdlp_options_safe(job.cli_argv)
-        ydl_opts: dict[str, Any] = dict(parsed.ydl_opts)
+        base_ydl_opts: dict[str, Any] = dict(parsed.ydl_opts)
 
         # Enforce server-owned paths, hooks, and safe runtime defaults on top of parsed CLI flags
-        ydl_opts["outtmpl"] = {"default": str(job_work_dir / "%(title).120B [%(id)s].%(ext)s")}
-        ydl_opts["windowsfilenames"] = True
-        ydl_opts["ffmpeg_location"] = FFMPEG_PATH
-        ydl_opts["progress_hooks"] = [progress_hook]
-        ydl_opts["postprocessor_hooks"] = [postprocessor_hook]
-        ydl_opts["quiet"] = True
-        ydl_opts["no_warnings"] = True
-        ydl_opts["nocolor"] = True
-        ydl_opts.setdefault("retries", 3)
-        ydl_opts.setdefault("fragment_retries", 3)
-        if ydl_opts.get("concurrent_fragment_downloads", 1) == 1:
-            ydl_opts["concurrent_fragment_downloads"] = 3
+        base_ydl_opts["outtmpl"] = {"default": str(job_work_dir / "%(title).120B [%(id)s].%(ext)s")}
+        base_ydl_opts["windowsfilenames"] = True
+        base_ydl_opts["ffmpeg_location"] = FFMPEG_PATH
+        base_ydl_opts["progress_hooks"] = [progress_hook]
+        base_ydl_opts["postprocessor_hooks"] = [postprocessor_hook]
+        base_ydl_opts["quiet"] = True
+        base_ydl_opts["no_warnings"] = True
+        base_ydl_opts["nocolor"] = True
+        base_ydl_opts["socket_timeout"] = 20
+        base_ydl_opts.setdefault("retries", 5)
+        base_ydl_opts.setdefault("fragment_retries", 5)
+        if base_ydl_opts.get("concurrent_fragment_downloads", 1) == 1:
+            base_ydl_opts["concurrent_fragment_downloads"] = 3
         if not job.allow_playlist:
-            ydl_opts["ignoreerrors"] = False
+            base_ydl_opts["ignoreerrors"] = False
         if JS_RUNTIMES:
-            ydl_opts["js_runtimes"] = JS_RUNTIMES
+            base_ydl_opts["js_runtimes"] = JS_RUNTIMES
+        if DEFAULT_COOKIES_FILE and Path(DEFAULT_COOKIES_FILE).is_file() and not base_ydl_opts.get("cookiesfrombrowser"):
+            base_ydl_opts.setdefault("cookiefile", DEFAULT_COOKIES_FILE)
+        elif DEFAULT_COOKIES_BROWSER and not base_ydl_opts.get("cookiesfrombrowser"):
+            base_ydl_opts["cookiesfrombrowser"] = (DEFAULT_COOKIES_BROWSER,)
 
-        try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        def _execute_attempt(opts: dict[str, Any]) -> Any:
+            with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(job.url, download=True)
                 check_cancelled()
-
                 if info:
                     entries = info.get("entries") if info.get("_type") == "playlist" else [info]
                     for entry in entries or []:
                         if not entry:
                             continue
+                        if entry.get("title") and (not job.title or job.title == job.url):
+                            job.title = entry["title"]
+                        if entry.get("thumbnail") and not job.thumbnail:
+                            job.thumbnail = entry["thumbnail"]
                         prepared_name = Path(ydl.prepare_filename(entry)).with_suffix(target_ext).name
                         recorded_info_by_name.setdefault(prepared_name, dict(entry))
+                return info
+
+        try:
+            try:
+                _execute_attempt(dict(base_ydl_opts))
+            except JobCancelledError:
+                raise
+            except Exception as first_exc:
+                err_lower = str(first_exc).lower()
+                is_bot_gate = "not a bot" in err_lower or "sign in to confirm" in err_lower
+                is_transient_stream_err = any(
+                    marker in err_lower
+                    for marker in ("http error 403", "403 forbidden", "ffmpeg exited", "fragment", "timed out", "connection reset")
+                )
+                if is_bot_gate or not is_transient_stream_err or cancel_ev.is_set():
+                    raise
+
+                # Clean partial files in staging dir and retry once with an alternate stream codec/IPv4
+                for leftover in job_work_dir.iterdir():
+                    if leftover.is_dir():
+                        shutil.rmtree(leftover, ignore_errors=True)
+                    else:
+                        leftover.unlink(missing_ok=True)
+                recorded_info_by_name.clear()
+
+                job.status = "fetching"
+                job.progress = 5.0
+                job.speed = None
+                job.eta = None
+                job.status_text = "Stream hiccup (403) — retrying alternate audio stream..."
+                emit(force=True)
+                time.sleep(1.5)
+                check_cancelled()
+
+                retry_opts = dict(base_ydl_opts)
+                retry_opts["source_address"] = "0.0.0.0"
+                # If native M4A stream 140 returned 403, fall back to Opus/HLS and remux/convert cleanly
+                if job.audio_format == "m4a":
+                    retry_opts["format"] = (
+                        "bestaudio[acodec=opus][audio_channels<=?2]/"
+                        "bestaudio[acodec=opus]/"
+                        "bestaudio[ext=m4a][acodec^=mp4a]/bestaudio/best"
+                    )
+                _execute_attempt(retry_opts)
 
             produced_files = sorted(
                 (p for p in job_work_dir.glob(f"*{target_ext}") if p.is_file()),
@@ -1253,6 +1324,13 @@ class OpenFolderRequest(BaseModel):
 
 
 def _inspect_url_sync(url: str, allow_playlist: bool) -> dict[str, Any]:
+    cache_key = (url, allow_playlist)
+    now = time.monotonic()
+    with _INSPECT_CACHE_LOCK:
+        cached = _INSPECT_CACHE.get(cache_key)
+        if cached and (now - cached[0]) < INSPECT_CACHE_TTL_SECONDS:
+            return dict(cached[1])
+
     opts: dict[str, Any] = {
         "quiet": True,
         "no_warnings": True,
@@ -1260,9 +1338,14 @@ def _inspect_url_sync(url: str, allow_playlist: bool) -> dict[str, Any]:
         "noplaylist": not allow_playlist,
         "extract_flat": "in_playlist" if allow_playlist else False,
         "skip_download": True,
+        "socket_timeout": 15,
     }
     if JS_RUNTIMES:
         opts["js_runtimes"] = JS_RUNTIMES
+    if DEFAULT_COOKIES_FILE and Path(DEFAULT_COOKIES_FILE).is_file():
+        opts["cookiefile"] = DEFAULT_COOKIES_FILE
+    elif DEFAULT_COOKIES_BROWSER:
+        opts["cookiesfrombrowser"] = (DEFAULT_COOKIES_BROWSER,)
 
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=False)
@@ -1286,7 +1369,7 @@ def _inspect_url_sync(url: str, allow_playlist: bool) -> dict[str, Any]:
         if not thumb and raw_entries:
             thumbs = raw_entries[0].get("thumbnails") or []
             thumb = raw_entries[0].get("thumbnail") or (thumbs[-1]["url"] if thumbs else None)
-        return {
+        result: dict[str, Any] = {
             "is_playlist": True,
             "id": info.get("id") or "",
             "title": info.get("title") or "YouTube Playlist",
@@ -1297,20 +1380,26 @@ def _inspect_url_sync(url: str, allow_playlist: bool) -> dict[str, Any]:
             "playlist_count": len(raw_entries),
             "entries": preview_entries,
         }
+    else:
+        result = {
+            "is_playlist": False,
+            "id": info.get("id") or "",
+            "title": info.get("title") or "Untitled Video",
+            "uploader": info.get("uploader") or info.get("channel") or "Unknown Channel",
+            "duration": int(info["duration"]) if info.get("duration") is not None else None,
+            "thumbnail": info.get("thumbnail"),
+            "webpage_url": info.get("webpage_url") or url,
+            "view_count": info.get("view_count"),
+            "upload_date": info.get("upload_date"),
+            "playlist_count": 1,
+            "entries": [],
+        }
 
-    return {
-        "is_playlist": False,
-        "id": info.get("id") or "",
-        "title": info.get("title") or "Untitled Video",
-        "uploader": info.get("uploader") or info.get("channel") or "Unknown Channel",
-        "duration": int(info["duration"]) if info.get("duration") is not None else None,
-        "thumbnail": info.get("thumbnail"),
-        "webpage_url": info.get("webpage_url") or url,
-        "view_count": info.get("view_count"),
-        "upload_date": info.get("upload_date"),
-        "playlist_count": 1,
-        "entries": [],
-    }
+    with _INSPECT_CACHE_LOCK:
+        if len(_INSPECT_CACHE) > 200:
+            _INSPECT_CACHE.clear()
+        _INSPECT_CACHE[cache_key] = (time.monotonic(), dict(result))
+    return result
 
 
 @app.get("/api/auth/status")
