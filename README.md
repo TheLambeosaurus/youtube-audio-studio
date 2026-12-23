@@ -97,17 +97,17 @@ Then put Caddy, Nginx, or a Cloudflare Tunnel (see the commented `cloudflared` s
 Click **yt-dlp Flags** beneath the URL bar to reveal common CLI controls and a raw flags box, along with a live copyable `yt-dlp` command preview.
 
 ### Built-in Controls
-| UI Control | Equivalent `yt-dlp` Flag | Example |
+| UI Control | Complete `yt-dlp` Flag Example | What It Does |
 |---|---|---|
-| Format (`M4A` / `Opus` / `MP3`) | `-x --audio-format <fmt>` | `m4a`, `opus`, `mp3` |
-| Cover Art & Tags | `--embed-metadata --embed-thumbnail` | Enabled by default |
-| SponsorBlock | `--sponsorblock-remove <cats>` | `sponsor`, `music_offtopic`, `all` |
-| Clip Range | `--download-sections <range>` | `*0:30-1:45` |
-| Playlist Items | `--playlist-items <spec>` | `1-5,8` |
-| Rate Limit | `--limit-rate <rate>` | `2M` |
-| Format Override | `-f <spec>` | `bestaudio[abr<=160]` |
-| Browser Cookies *(localhost)* | `--cookies-from-browser <name>` | `chrome`, `safari`, `firefox` |
-| Chapters | `--embed-chapters` | Embeds YouTube chapters |
+| Format (`M4A` / `Opus` / `MP3`) | `-x --audio-format m4a --audio-quality 0` | Extracts audio as native M4A, Opus, or MP3 (`--audio-quality 320` for 320k MP3) |
+| Cover Art & Tags | `--embed-metadata --embed-thumbnail --convert-thumbnails jpg` | Embeds title, channel, and album cover art into the file |
+| SponsorBlock | `--sponsorblock-remove sponsor,intro,outro` | Automatically cuts sponsor segments, intros/outros, or `music_offtopic` |
+| Clip Range | `--download-sections "*0:30-1:45"` | Downloads only a specific timestamp clip |
+| Playlist Items | `--playlist-items 1-5,8` | Downloads specific tracks from a playlist |
+| Rate Limit | `--limit-rate 2M` | Caps download bandwidth (e.g. `500K`, `2M`) |
+| Format Override | `-f "bestaudio[abr<=160]"` | Overrides the `yt-dlp` stream selector |
+| Browser Cookies *(localhost)* | `--cookies-from-browser chrome` | Uses cookies from `chrome`, `safari`, `firefox`, `brave`, or `edge` |
+| Chapters | `--embed-chapters` | Embeds YouTube chapter markers into the audio file |
 
 ### Extra `yt-dlp` CLI Flags Examples
 Almost any standard `yt-dlp` flag works directly in the **Extra `yt-dlp` CLI Flags** field (parsed via `yt-dlp`'s own CLI option parser):

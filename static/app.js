@@ -59,6 +59,7 @@
   const cookiesBrowserField = $("cookiesBrowserField");
   const cookiesBrowserInput = $("cookiesBrowserInput");
   const extraFlagsInput = $("extraFlagsInput");
+  const flagExamples = $("flagExamples");
   const embedChaptersToggle = $("embedChaptersToggle");
   const cliPreviewCode = $("cliPreviewCode");
   const copyCliBtn = $("copyCliBtn");
@@ -892,6 +893,18 @@
   ].forEach((el) => {
     el.addEventListener("input", buildCliPreview);
     el.addEventListener("change", buildCliPreview);
+  });
+
+  flagExamples.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-flag]");
+    if (!chip) return;
+    const snippet = chip.dataset.flag;
+    const current = extraFlagsInput.value.trim();
+    if (!current.includes(snippet)) {
+      extraFlagsInput.value = current ? `${current} ${snippet}` : snippet;
+      buildCliPreview();
+    }
+    extraFlagsInput.focus();
   });
 
   resetFlagsBtn.addEventListener("click", () => {

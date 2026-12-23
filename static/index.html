@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=6" />
+  <link rel="stylesheet" href="/static/styles.css?v=7" />
 </head>
 <body>
   <div class="ambient-glow" aria-hidden="true"></div>
@@ -198,57 +198,78 @@
         <div id="advancedDrawer" class="advanced-drawer hidden">
           <div class="advanced-grid">
             <label class="field">
-              <span class="field-label">SponsorBlock <code class="mono">--sponsorblock-remove</code></span>
+              <span class="field-label">
+                <span>SponsorBlock</span>
+                <code class="mono flag-example">--sponsorblock-remove sponsor,intro</code>
+              </span>
               <select id="sponsorblockInput" class="field-input">
                 <option value="">Off</option>
-                <option value="sponsor">Sponsors only</option>
-                <option value="sponsor,intro,outro">Sponsors + Intro/Outro</option>
-                <option value="music_offtopic">Non-music sections (music_offtopic)</option>
-                <option value="all">All categories</option>
+                <option value="sponsor">sponsor (Sponsors only)</option>
+                <option value="sponsor,intro,outro">sponsor,intro,outro</option>
+                <option value="music_offtopic">music_offtopic (Non-music sections)</option>
+                <option value="all">all (All categories)</option>
               </select>
             </label>
 
             <label class="field">
-              <span class="field-label">Clip Range <code class="mono">--download-sections</code></span>
+              <span class="field-label">
+                <span>Clip Range</span>
+                <code class="mono flag-example">--download-sections "*0:30-1:45"</code>
+              </span>
               <input id="sectionsInput" class="field-input mono" type="text" placeholder="*0:30-1:45" />
             </label>
 
             <label class="field">
-              <span class="field-label">Playlist Items <code class="mono">--playlist-items</code></span>
+              <span class="field-label">
+                <span>Playlist Items</span>
+                <code class="mono flag-example">--playlist-items 1-5,8</code>
+              </span>
               <input id="playlistItemsInput" class="field-input mono" type="text" placeholder="1-5,8" />
             </label>
 
             <label class="field">
-              <span class="field-label">Rate Limit <code class="mono">--limit-rate</code></span>
+              <span class="field-label">
+                <span>Rate Limit</span>
+                <code class="mono flag-example">--limit-rate 2M</code>
+              </span>
               <input id="limitRateInput" class="field-input mono" type="text" placeholder="2M" />
             </label>
 
             <label class="field">
-              <span class="field-label">Format Override <code class="mono">-f</code></span>
+              <span class="field-label">
+                <span>Format Override</span>
+                <code class="mono flag-example">-f "bestaudio[abr&lt;=160]"</code>
+              </span>
               <input id="customFormatInput" class="field-input mono" type="text" placeholder="bestaudio[abr<=160]" />
             </label>
 
             <label id="cookiesBrowserField" class="field hidden">
-              <span class="field-label">Cookies <code class="mono">--cookies-from-browser</code></span>
+              <span class="field-label">
+                <span>Cookies</span>
+                <code class="mono flag-example">--cookies-from-browser chrome</code>
+              </span>
               <select id="cookiesBrowserInput" class="field-input">
                 <option value="">None</option>
-                <option value="chrome">Chrome</option>
-                <option value="safari">Safari</option>
-                <option value="firefox">Firefox</option>
-                <option value="brave">Brave</option>
-                <option value="edge">Edge</option>
+                <option value="chrome">chrome</option>
+                <option value="safari">safari</option>
+                <option value="firefox">firefox</option>
+                <option value="brave">brave</option>
+                <option value="edge">edge</option>
               </select>
             </label>
           </div>
 
           <div class="advanced-extra-row">
             <label class="field field-grow">
-              <span class="field-label">Extra <code>yt-dlp</code> CLI Flags <span class="field-hint">(most standard yt-dlp flags work directly)</span></span>
+              <span class="field-label">
+                <span>Extra <code>yt-dlp</code> CLI Flags</span>
+                <span class="field-hint">(click any example below to add)</span>
+              </span>
               <input
                 id="extraFlagsInput"
                 class="field-input mono"
                 type="text"
-                placeholder='--sleep-interval 2 --force-ipv4 --audio-format flac --extractor-args "youtube:player_client=web"'
+                placeholder='--sleep-interval 2 --force-ipv4 --audio-format flac'
                 spellcheck="false"
               />
             </label>
@@ -256,8 +277,17 @@
             <label class="toggle-chip advanced-chip" title="Embed YouTube chapter markers into the audio file (--embed-chapters)">
               <input id="embedChaptersToggle" type="checkbox" />
               <span class="toggle-track"></span>
-              <span>Chapters</span>
+              <span>Chapters <code class="mono chip-flag">--embed-chapters</code></span>
             </label>
+          </div>
+
+          <div id="flagExamples" class="flag-examples" aria-label="Quick yt-dlp flag examples">
+            <button type="button" class="flag-chip mono" data-flag="--audio-format flac">+ --audio-format flac</button>
+            <button type="button" class="flag-chip mono" data-flag="--audio-format wav">+ --audio-format wav</button>
+            <button type="button" class="flag-chip mono" data-flag="--sleep-interval 2">+ --sleep-interval 2</button>
+            <button type="button" class="flag-chip mono" data-flag="--force-ipv4">+ --force-ipv4</button>
+            <button type="button" class="flag-chip mono" data-flag='--extractor-args "youtube:player_client=web"'>+ --extractor-args "youtube:player_client=web"</button>
+            <button type="button" class="flag-chip mono" data-flag='--parse-metadata "title:%(artist)s - %(title)s"'>+ --parse-metadata "title:%(artist)s - %(title)s"</button>
           </div>
 
           <div class="cli-preview-box">
@@ -435,6 +465,6 @@
   <!-- Toast Stack -->
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-  <script src="/static/app.js?v=6"></script>
+  <script src="/static/app.js?v=7"></script>
 </body>
 </html>
