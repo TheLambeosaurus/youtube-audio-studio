@@ -227,7 +227,7 @@
     authError.classList.remove("hidden");
   }
 
-  function lockDashboard(message = "") {
+  function lockDashboard(message = "", hintText = null) {
     state.authenticated = false;
     if (state.eventSource) {
       state.eventSource.close();
@@ -242,6 +242,13 @@
     authGate.classList.remove("hidden");
     authPassword.value = "";
     showAuthError(message);
+    if (hintText !== null) {
+      renderAuthHint(hintText);
+    } else if (!authSerial.textContent.trim()) {
+      api("/api/auth/status")
+        .then((st) => renderAuthHint(st.hint || ""))
+        .catch(() => {});
+    }
     setTimeout(() => authPassword.focus(), 30);
   }
 
@@ -835,7 +842,7 @@
         try {
           const st = await api("/api/auth/status");
           if (!st.authenticated) {
-            lockDashboard("Session expired — please enter your passcode again.");
+            lockDashboard("Session expired — please enter your passcode again.", st.hint || "");
             return;
           }
         } catch {
