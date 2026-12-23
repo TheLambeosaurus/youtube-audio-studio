@@ -21,6 +21,10 @@ if ! command -v ffmpeg >/dev/null 2>&1 && [[ ! -x /opt/homebrew/bin/ffmpeg ]]; t
   exit 1
 fi
 
+if ! command -v deno >/dev/null 2>&1 && [[ ! -x /opt/homebrew/bin/deno ]] && [[ ! -x "${HOME}/.deno/bin/deno" ]]; then
+  echo "Tip: Install deno (brew install deno) so yt-dlp can solve YouTube JS challenges and avoid HTTP 403 errors."
+fi
+
 echo "Starting YouTube Audio Studio (web UI for yt-dlp) at http://${HOST}:${PORT}"
 
 if command -v uv >/dev/null 2>&1; then

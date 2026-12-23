@@ -471,26 +471,46 @@ def find_ffmpeg() -> str | None:
 def detect_js_runtimes() -> dict[str, dict[str, str]]:
     """Detect supported JS runtimes for yt-dlp EJS challenge solving."""
     runtimes: dict[str, dict[str, str]] = {}
-    for name, binary in (("deno", "deno"), ("bun", "bun"), ("quickjs", "qjs")):
-        path = shutil.which(binary)
-        if path:
-            runtimes[name] = {"path": path}
+    extra_paths = {
+        "deno": [
+            shutil.which("deno"),
+            "/opt/homebrew/bin/deno",
+            "/usr/local/bin/deno",
+            str(Path.home() / ".deno" / "bin" / "deno"),
+        ],
+        "bun": [
+            shutil.which("bun"),
+            "/opt/homebrew/bin/bun",
+            str(Path.home() / ".bun" / "bin" / "bun"),
+        ],
+        "quickjs": [
+            shutil.which("qjs"),
+            "/opt/homebrew/bin/qjs",
+            "/usr/local/bin/qjs",
+        ],
+    }
+    for name, candidates in extra_paths.items():
+        for path in candidates:
+            if path and Path(path).is_file():
+                runtimes[name] = {"path": path}
+                break
 
-    node_path = shutil.which("node")
-    if node_path:
-        try:
-            res = subprocess.run(
-                [node_path, "--version"],
-                capture_output=True,
-                text=True,
-                timeout=3,
-                check=False,
-            )
-            match = re.match(r"v?(\d+)\.", res.stdout.strip())
-            if match and int(match.group(1)) >= 20:
-                runtimes["node"] = {"path": node_path}
-        except Exception:
-            pass
+    for node_path in (shutil.which("node"), "/opt/homebrew/bin/node", "/usr/local/bin/node"):
+        if node_path and Path(node_path).is_file():
+            try:
+                res = subprocess.run(
+                    [node_path, "--version"],
+                    capture_output=True,
+                    text=True,
+                    timeout=3,
+                    check=False,
+                )
+                match = re.match(r"v?(\d+)\.", res.stdout.strip())
+                if match and int(match.group(1)) >= 20:
+                    runtimes["node"] = {"path": node_path}
+                    break
+            except Exception:
+                pass
     return runtimes
 
 

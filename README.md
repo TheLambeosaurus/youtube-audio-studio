@@ -20,7 +20,7 @@ Run it **locally on your computer in 30 seconds**, or put it on **your own domai
 
 ## Option 1: Run Standalone on Your Computer (30 Seconds)
 
-**Prerequisites:** [FFmpeg](https://ffmpeg.org/) (`brew install ffmpeg` on macOS, `sudo apt install ffmpeg` on Ubuntu/Debian) and Python 3.10+ (or [`uv`](https://docs.astral.sh/uv/)).
+**Prerequisites:** [FFmpeg](https://ffmpeg.org/) (`brew install ffmpeg` on macOS, `sudo apt install ffmpeg` on Ubuntu/Debian), Python 3.10+ (or [`uv`](https://docs.astral.sh/uv/)), and **[Deno](https://deno.com/)** (`brew install deno`) so `yt-dlp` can solve YouTube's JS challenges and avoid `HTTP 403 Forbidden` errors.
 
 ```bash
 git clone https://github.com/TheLambeosaurus/youtube-audio-studio.git
