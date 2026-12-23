@@ -64,6 +64,7 @@ body.has-player {
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  font-variant-ligatures: none;
 }
 
 .hidden {
@@ -414,7 +415,7 @@ body.has-player {
 }
 
 .field-grow {
-  flex: 1;
+  flex: 1 1 260px;
 }
 
 .field-label {
