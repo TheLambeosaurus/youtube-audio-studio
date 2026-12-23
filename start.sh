@@ -35,6 +35,7 @@ if command -v uv >/dev/null 2>&1; then
   exec uv run uvicorn server:app \
     --host "${HOST}" \
     --port "${PORT}" \
+    --no-access-log \
     --proxy-headers \
     --forwarded-allow-ips="127.0.0.1,::1"
 elif command -v python3 >/dev/null 2>&1; then
@@ -47,6 +48,7 @@ elif command -v python3 >/dev/null 2>&1; then
   exec .venv/bin/uvicorn server:app \
     --host "${HOST}" \
     --port "${PORT}" \
+    --no-access-log \
     --proxy-headers \
     --forwarded-allow-ips="127.0.0.1,::1"
 else

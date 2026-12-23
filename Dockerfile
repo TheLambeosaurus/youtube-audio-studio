@@ -19,8 +19,7 @@ RUN uv sync --frozen --no-dev
 
 COPY server.py ./
 COPY static ./static
-RUN mkdir -p /app/downloads
 
 EXPOSE 8765
 
-CMD ["sh", "-c", "uv run uvicorn server:app --host 0.0.0.0 --port ${PORT:-8765} --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["sh", "-c", "uv run uvicorn server:app --host 0.0.0.0 --port ${PORT:-8765} --no-access-log --proxy-headers --forwarded-allow-ips='*'"]

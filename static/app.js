@@ -2,23 +2,16 @@
   const state = {
     format: "m4a",
     quality: "320",
-    sortBy: "newest",
     authRequired: false,
     authenticated: false,
     eventSource: null,
     jobs: [],
-    files: [],
     preview: null,
     inspectTimer: null,
     inspectController: null,
     lastInspectedUrl: "",
-    autoDownloadedJobs: new Set(),
-    activeFilename: null,
-    isPlaying: false,
-    canOpenFolder: false,
+    triggeredDeliveries: new Set(),
     canUseBrowserCookies: false,
-    downloadsDir: "",
-    confirmDeleteFile: null,
   };
 
   // Elements
@@ -44,7 +37,6 @@
   const qualityWrap = $("qualityWrap");
   const qualityGroup = $("qualityGroup");
   const embedMetaToggle = $("embedMetaToggle");
-  const autoSaveToggle = $("autoSaveToggle");
   const playlistToggleWrap = $("playlistToggleWrap");
   const playlistToggle = $("playlistToggle");
   const playlistToggleLabel = $("playlistToggleLabel");
@@ -76,43 +68,12 @@
 
   const statusPill = $("statusPill");
   const statusText = $("statusText");
-  const openFolderBtn = $("openFolderBtn");
-
-  const statTracks = $("statTracks");
-  const statSize = $("statSize");
   const statActive = $("statActive");
-  const statPath = $("statPath");
 
-  const queueSection = $("queueSection");
   const queueList = $("queueList");
   const queueCountBadge = $("queueCountBadge");
   const clearFinishedBtn = $("clearFinishedBtn");
-
-  const libraryList = $("libraryList");
-  const libraryCountBadge = $("libraryCountBadge");
-  const emptyLibrary = $("emptyLibrary");
-  const searchInput = $("searchInput");
-  const sortGroup = $("sortGroup");
-
-  const playerDeck = $("playerDeck");
-  const audioEl = $("audioEl");
-  const playerArt = $("playerArt");
-  const playerArtFallback = $("playerArtFallback");
-  const playerTitle = $("playerTitle");
-  const playerArtist = $("playerArtist");
-  const playPauseBtn = $("playPauseBtn");
-  const playIcon = $("playIcon");
-  const pauseIcon = $("pauseIcon");
-  const prevTrackBtn = $("prevTrackBtn");
-  const nextTrackBtn = $("nextTrackBtn");
-  const playerSeek = $("playerSeek");
-  const playerCurrentTime = $("playerCurrentTime");
-  const playerDuration = $("playerDuration");
-  const playerVolume = $("playerVolume");
-  const playerDownloadLink = $("playerDownloadLink");
-  const playerDownloadExt = $("playerDownloadExt");
-  const closePlayerBtn = $("closePlayerBtn");
-
+  const emptyQueue = $("emptyQueue");
   const toastStack = $("toastStack");
 
   // Helpers
@@ -154,19 +115,14 @@
     return `${formatBytes(bps)}/s`;
   }
 
-  function formatRelativeTime(ts) {
-    if (!ts) return "";
-    const diff = Math.max(0, Math.floor(Date.now() / 1000 - ts));
-    if (diff < 60) return "Just now";
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-    return new Date(ts * 1000).toLocaleDateString();
-  }
-
   function isLikelyYouTubeUrl(value) {
     const v = value.trim();
     if (!v) return false;
     return /(?:youtube\.com|youtu\.be|music\.youtube\.com)/i.test(v);
+  }
+
+  function formatUpper(fmt) {
+    return String(fmt || "m4a").toUpperCase();
   }
 
   function showToast(message, type = "info") {
@@ -191,10 +147,10 @@
     formError.classList.remove("hidden");
   }
 
-  function triggerBrowserDownload(filename) {
+  function triggerDirectDelivery(deliveryUrl, filename) {
     const a = document.createElement("a");
-    a.href = `/api/files/${encodeURIComponent(filename)}?download=1`;
-    a.download = filename;
+    a.href = deliveryUrl;
+    if (filename) a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -228,17 +184,30 @@
     authError.classList.remove("hidden");
   }
 
+  function renderAuthHint(hintText) {
+    const h = (hintText || "").trim();
+    if (!h) {
+      authSerial.classList.add("hidden");
+      authSerial.textContent = "";
+      return;
+    }
+    const idx = h.indexOf("//");
+    if (idx !== -1) {
+      const prefix = h.slice(0, idx + 2);
+      const code = h.slice(idx + 2).trim();
+      authSerial.innerHTML = `${escapeHtml(prefix)} <span class="auth-serial-code">${escapeHtml(code)}</span>`;
+    } else {
+      authSerial.innerHTML = `<span class="auth-serial-code">${escapeHtml(h)}</span>`;
+    }
+    authSerial.classList.remove("hidden");
+  }
+
   function lockDashboard(message = "", hintText = null) {
     state.authenticated = false;
     if (state.eventSource) {
       state.eventSource.close();
       state.eventSource = null;
     }
-    audioEl.pause();
-    audioEl.removeAttribute("src");
-    state.activeFilename = null;
-    playerDeck.classList.add("hidden");
-    document.body.classList.remove("has-player");
     appShell.classList.add("hidden");
     authGate.classList.remove("hidden");
     authPassword.value = "";
@@ -263,24 +232,6 @@
     setTimeout(() => urlInput.focus(), 30);
   }
 
-  function renderAuthHint(hintText) {
-    const h = (hintText || "").trim();
-    if (!h) {
-      authSerial.classList.add("hidden");
-      authSerial.textContent = "";
-      return;
-    }
-    const idx = h.indexOf("//");
-    if (idx !== -1) {
-      const prefix = h.slice(0, idx + 2);
-      const code = h.slice(idx + 2).trim();
-      authSerial.innerHTML = `${escapeHtml(prefix)} <span class="auth-serial-code">${escapeHtml(code)}</span>`;
-    } else {
-      authSerial.innerHTML = `<span class="auth-serial-code">${escapeHtml(h)}</span>`;
-    }
-    authSerial.classList.remove("hidden");
-  }
-
   function quoteArg(arg) {
     const s = String(arg);
     if (/^[A-Za-z0-9_@%+=:,./*-]+$/.test(s)) return s;
@@ -296,11 +247,20 @@
     if (customFmt) {
       args.push("-f", customFmt);
     } else if (fmt === "m4a") {
-      args.push("-f", "bestaudio[ext=m4a][acodec^=mp4a][audio_channels<=?2]/bestaudio[ext=m4a][acodec^=mp4a]/bestaudio[acodec=opus]/bestaudio/best");
+      args.push(
+        "-f",
+        "bestaudio[ext=m4a][acodec^=mp4a][audio_channels<=?2]/bestaudio[ext=m4a][acodec^=mp4a]/bestaudio[acodec=opus]/bestaudio/best"
+      );
     } else if (fmt === "opus") {
-      args.push("-f", "bestaudio[acodec=opus][audio_channels<=?2]/bestaudio[acodec=opus]/bestaudio/best");
+      args.push(
+        "-f",
+        "bestaudio[acodec=opus][audio_channels<=?2]/bestaudio[acodec=opus]/bestaudio/best"
+      );
     } else {
-      args.push("-f", "bestaudio[acodec=opus][audio_channels<=?2]/bestaudio[acodec^=mp4a][audio_channels<=?2]/bestaudio/best");
+      args.push(
+        "-f",
+        "bestaudio[acodec=opus][audio_channels<=?2]/bestaudio[acodec^=mp4a][audio_channels<=?2]/bestaudio/best"
+      );
     }
 
     args.push("-x", "--audio-format", fmt, "--audio-quality", fmt === "mp3" ? state.quality : "0");
@@ -356,12 +316,7 @@
   async function fetchHealth() {
     try {
       const data = await api("/api/health");
-      state.canOpenFolder = Boolean(data.can_open_folder);
       state.canUseBrowserCookies = Boolean(data.can_use_browser_cookies);
-      state.downloadsDir = data.downloads_dir || "";
-      statPath.textContent = state.downloadsDir;
-      statPath.title = state.downloadsDir;
-      openFolderBtn.classList.toggle("hidden", !state.canOpenFolder);
       cookiesBrowserField.classList.toggle("hidden", !state.canUseBrowserCookies);
       buildCliPreview();
 
@@ -374,47 +329,6 @@
       statusPill.classList.add("offline");
       statusText.textContent = "Server offline";
     }
-  }
-
-  async function inspectUrl(rawUrl, allowPlaylist = false) {
-    const url = rawUrl.trim();
-    if (!isLikelyYouTubeUrl(url)) {
-      clearPreview();
-      return;
-    }
-
-    if (state.inspectController) {
-      state.inspectController.abort();
-    }
-    state.inspectController = new AbortController();
-    state.lastInspectedUrl = `${url}|${allowPlaylist}`;
-
-    showError("");
-    previewCard.classList.remove("hidden");
-    previewKicker.textContent = "Inspecting YouTube link...";
-    previewTitle.textContent = url;
-    previewMeta.textContent = "Fetching title, channel, and duration";
-    previewDuration.textContent = "...";
-    previewThumb.removeAttribute("src");
-    previewSpinner.classList.remove("hidden");
-
-    try {
-      const data = await api("/api/inspect", {
-        method: "POST",
-        body: JSON.stringify({ url, allow_playlist: allowPlaylist }),
-        signal: state.inspectController.signal,
-      });
-      state.preview = data;
-      renderPreview(data);
-    } catch (err) {
-      if (err.name === "AbortError") return;
-      clearPreview();
-      showError(err.message);
-    }
-  }
-
-  function formatUpper(fmt) {
-    return String(fmt || "m4a").toUpperCase();
   }
 
   function updateFormatUI() {
@@ -463,27 +377,58 @@
       playlistToggleLabel.textContent = meta.is_playlist
         ? `Entire Playlist (${meta.playlist_count})`
         : "Entire Playlist";
-    } else if (meta.is_playlist_only) {
-      playlistToggleWrap.classList.add("hidden");
     } else {
       playlistToggleWrap.classList.add("hidden");
     }
 
     if (meta.is_playlist) {
-      previewKicker.textContent = `Playlist • ${meta.playlist_count} tracks`;
+      previewKicker.textContent = `Playlist • ${meta.playlist_count} tracks (ZIP)`;
       previewDuration.textContent = `${meta.playlist_count} tracks`;
-      const desc =
-        state.format === "mp3"
-          ? `${state.quality === "0" ? "VBR" : state.quality + " kbps"} MP3`
-          : `original ${upper}`;
-      previewMeta.textContent = `${meta.uploader || "YouTube"} • Saves all tracks as ${desc}`;
+      previewMeta.textContent = `${meta.uploader || "YouTube"} • Delivered directly as a one-time ZIP`;
       downloadBtnLabel.textContent = `Download ${meta.playlist_count} ${upper}s`;
     } else {
-      previewKicker.textContent = `Ready to save ${upper}`;
+      previewKicker.textContent = `Ready to relay ${upper}`;
       previewDuration.textContent = formatDuration(meta.duration);
       const views = meta.view_count ? ` • ${Number(meta.view_count).toLocaleString()} views` : "";
       previewMeta.textContent = `${meta.uploader || "YouTube"}${views}`;
       downloadBtnLabel.textContent = `Download ${upper}`;
+    }
+  }
+
+  async function inspectUrl(rawUrl, allowPlaylist = false) {
+    const url = rawUrl.trim();
+    if (!isLikelyYouTubeUrl(url)) {
+      clearPreview();
+      return;
+    }
+
+    if (state.inspectController) {
+      state.inspectController.abort();
+    }
+    state.inspectController = new AbortController();
+    state.lastInspectedUrl = `${url}|${allowPlaylist}`;
+
+    showError("");
+    previewCard.classList.remove("hidden");
+    previewKicker.textContent = "Inspecting YouTube link...";
+    previewTitle.textContent = url;
+    previewMeta.textContent = "Fetching title, channel, and duration";
+    previewDuration.textContent = "...";
+    previewThumb.removeAttribute("src");
+    previewSpinner.classList.remove("hidden");
+
+    try {
+      const data = await api("/api/inspect", {
+        method: "POST",
+        body: JSON.stringify({ url, allow_playlist: allowPlaylist }),
+        signal: state.inspectController.signal,
+      });
+      state.preview = data;
+      renderPreview(data);
+    } catch (err) {
+      if (err.name === "AbortError") return;
+      clearPreview();
+      showError(err.message);
     }
   }
 
@@ -492,11 +437,7 @@
     clearUrlBtn.classList.toggle("hidden", !val);
     showError("");
 
-    if (!val) {
-      clearPreview();
-      return;
-    }
-    if (!isLikelyYouTubeUrl(val)) {
+    if (!val || !isLikelyYouTubeUrl(val)) {
       clearPreview();
       return;
     }
@@ -512,11 +453,8 @@
 
   // Rendering
   function updateStats() {
-    statTracks.textContent = String(state.files.length);
-    const totalBytes = state.files.reduce((acc, f) => acc + (f.size_bytes || 0), 0);
-    statSize.textContent = formatBytes(totalBytes);
     const activeCount = state.jobs.filter((j) =>
-      ["queued", "fetching", "downloading", "converting"].includes(j.status)
+      ["queued", "fetching", "downloading", "converting", "ready"].includes(j.status)
     ).length;
     statActive.textContent = String(activeCount);
   }
@@ -524,10 +462,10 @@
   function renderQueue() {
     const jobs = state.jobs;
     queueCountBadge.textContent = String(jobs.length);
-    queueSection.classList.toggle("hidden", jobs.length === 0);
+    emptyQueue.classList.toggle("hidden", jobs.length > 0);
 
     const hasFinished = jobs.some((j) =>
-      ["completed", "failed", "cancelled"].includes(j.status)
+      ["delivered", "expired", "failed", "cancelled"].includes(j.status)
     );
     clearFinishedBtn.classList.toggle("hidden", !hasFinished);
 
@@ -542,6 +480,7 @@
         const pct = Math.max(0, Math.min(100, Number(job.progress || 0)));
         const speedStr = formatSpeed(job.speed);
         const etaStr = job.eta && job.status === "downloading" ? `ETA ${formatDuration(job.eta)}` : "";
+        const sizeStr = job.delivery_size_bytes ? formatBytes(job.delivery_size_bytes) : "";
         const jobFmt = formatUpper(job.audio_format || "m4a");
         const qLabel =
           jobFmt === "MP3" ? (job.quality === "0" ? "MP3 VBR" : `MP3 ${job.quality}k`) : jobFmt;
@@ -549,11 +488,12 @@
           job.status === "downloading" ? `${pct.toFixed(1)}%` : "",
           speedStr,
           etaStr,
+          sizeStr,
           qLabel,
         ].filter(Boolean);
 
         const thumbHtml = job.thumbnail
-          ? `<img src="${escapeHtml(job.thumbnail)}" alt="" loading="lazy" />`
+          ? `<img src="${escapeHtml(job.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
           : `<span>♪</span>`;
 
         let actionsHtml = "";
@@ -561,11 +501,13 @@
           actionsHtml = `
             <button class="btn btn-ghost btn-xs" data-action="cancel" data-id="${escapeHtml(job.id)}" type="button">Cancel</button>
           `;
-        } else if (job.status === "completed" && job.output_files && job.output_files.length > 0) {
-          const firstFile = job.output_files[0];
+        } else if (job.status === "ready" && job.delivery_url) {
           actionsHtml = `
-            <button class="btn btn-subtle btn-xs" data-action="play-file" data-file="${escapeHtml(firstFile)}" type="button">Play</button>
-            <a class="btn btn-primary btn-xs" href="/api/files/${encodeURIComponent(firstFile)}?download=1" download>Save ${escapeHtml(jobFmt)}</a>
+            <a class="btn btn-primary btn-xs" href="${escapeHtml(job.delivery_url)}" download="${escapeHtml(job.delivery_filename || "")}">Save ${escapeHtml(jobFmt)}</a>
+            <button class="btn btn-ghost btn-xs" data-action="cancel" data-id="${escapeHtml(job.id)}" type="button" title="Wipe immediately">Wipe</button>
+          `;
+        } else if (job.status === "delivered") {
+          actionsHtml = `
             <button class="icon-btn" data-action="dismiss-job" data-id="${escapeHtml(job.id)}" type="button" title="Dismiss">
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5l10 10M15 5L5 15" stroke-linecap="round"/></svg>
             </button>
@@ -606,173 +548,6 @@
       .join("");
   }
 
-  function getFilteredFiles() {
-    const q = searchInput.value.trim().toLowerCase();
-    let list = state.files.slice();
-    if (q) {
-      list = list.filter(
-        (f) =>
-          (f.title || "").toLowerCase().includes(q) ||
-          (f.uploader || "").toLowerCase().includes(q) ||
-          (f.filename || "").toLowerCase().includes(q)
-      );
-    }
-    const sortBy = state.sortBy;
-    if (sortBy === "title") {
-      list.sort((a, b) => (a.title || "").localeCompare(b.title || ""));
-    } else if (sortBy === "size") {
-      list.sort((a, b) => (b.size_bytes || 0) - (a.size_bytes || 0));
-    } else {
-      list.sort((a, b) => (b.downloaded_at || 0) - (a.downloaded_at || 0));
-    }
-    return list;
-  }
-
-  function renderLibrary() {
-    const files = getFilteredFiles();
-    libraryCountBadge.textContent = String(state.files.length);
-    emptyLibrary.classList.toggle("hidden", state.files.length > 0);
-
-    if (state.files.length > 0 && files.length === 0) {
-      libraryList.innerHTML = `<div class="empty-state"><p>No tracks match "<strong>${escapeHtml(searchInput.value)}</strong>".</p></div>`;
-      return;
-    }
-
-    libraryList.innerHTML = files
-      .map((file) => {
-        const isCurrent = state.activeFilename === file.filename;
-        const isCurrentPlaying = isCurrent && state.isPlaying;
-        const artHtml = file.thumbnail_url
-          ? `<img src="${escapeHtml(file.thumbnail_url)}" alt="" loading="lazy" />`
-          : `<span>♪</span>`;
-
-        const overlayHtml = isCurrentPlaying
-          ? `<div class="eq-bars"><span></span><span></span><span></span></div>`
-          : `<svg class="icon" viewBox="0 0 20 20" fill="currentColor"><path d="M6.5 4.5 16 10l-9.5 5.5v-11Z"/></svg>`;
-
-        const fmtExt = formatUpper(file.format || (file.filename.split(".").pop() || "m4a"));
-        const formatBadge = `<span class="meta-pill meta-pill-format mono">${escapeHtml(fmtExt)}</span>`;
-        const bitrateBadge = file.bitrate_kbps
-          ? `<span class="meta-pill mono">${escapeHtml(file.bitrate_kbps)} kbps</span>`
-          : "";
-
-        const confirmDelete = state.confirmDeleteFile === file.filename;
-
-        return `
-          <div class="track-row ${isCurrent ? "playing" : ""}" data-filename="${escapeHtml(file.filename)}">
-            <button class="track-art-btn" data-action="toggle-play" data-file="${escapeHtml(file.filename)}" type="button" title="${isCurrentPlaying ? "Pause" : "Play"}">
-              ${artHtml}
-              <span class="track-art-overlay">${overlayHtml}</span>
-            </button>
-            <div class="track-main">
-              <div class="track-title" title="${escapeHtml(file.title)}">${escapeHtml(file.title)}</div>
-              <div class="track-meta">
-                <span>${escapeHtml(file.uploader || "Unknown Channel")}</span>
-                <span>•</span>
-                <span class="mono">${formatDuration(file.duration)}</span>
-                <span>•</span>
-                <span class="mono">${formatBytes(file.size_bytes)}</span>
-                ${formatBadge}
-                ${bitrateBadge}
-                <span>•</span>
-                <span>${formatRelativeTime(file.downloaded_at)}</span>
-              </div>
-            </div>
-            <div class="track-actions">
-              <a class="btn btn-subtle btn-xs" href="/api/files/${encodeURIComponent(file.filename)}?download=1" download title="Download ${escapeHtml(fmtExt)} file">
-                <svg class="icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path d="M10 3v10m0 0-3.5-3.5M10 13l3.5-3.5M4 16.5h12" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-                <span>Save ${escapeHtml(fmtExt)}</span>
-              </a>
-              ${
-                state.canOpenFolder
-                  ? `<button class="icon-btn" data-action="reveal" data-file="${escapeHtml(file.filename)}" type="button" title="Reveal in Finder">
-                      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
-                        <path d="M2.5 5.5A1.5 1.5 0 0 1 4 4h3.6l1.6 1.8H16a1.5 1.5 0 0 1 1.5 1.5v7.2A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z" />
-                      </svg>
-                    </button>`
-                  : ""
-              }
-              ${
-                confirmDelete
-                  ? `<button class="btn btn-xs" style="background:var(--red);color:#fff" data-action="confirm-delete" data-file="${escapeHtml(file.filename)}" type="button">Delete?</button>`
-                  : `<button class="icon-btn btn-danger-ghost" data-action="ask-delete" data-file="${escapeHtml(file.filename)}" type="button" title="Delete track">
-                      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
-                        <path d="M4.5 5.5h11M8 5.5V4h4v1.5M6 5.5l.7 10a1.3 1.3 0 0 0 1.3 1.2h4a1.3 1.3 0 0 0 1.3-1.2l.7-10" stroke-linecap="round" stroke-linejoin="round" />
-                      </svg>
-                    </button>`
-              }
-            </div>
-          </div>
-        `;
-      })
-      .join("");
-  }
-
-  // Audio Player
-  function loadTrack(filename, autoplay = true) {
-    const file = state.files.find((f) => f.filename === filename);
-    if (!file) return;
-
-    const isSame = state.activeFilename === filename;
-    state.activeFilename = filename;
-
-    playerDeck.classList.remove("hidden");
-    document.body.classList.add("has-player");
-    playerTitle.textContent = file.title || file.filename;
-    playerArtist.textContent = file.uploader || "YouTube Audio";
-    playerDownloadLink.href = `/api/files/${encodeURIComponent(file.filename)}?download=1`;
-    playerDownloadLink.setAttribute("download", file.filename);
-    playerDownloadExt.textContent = formatUpper(file.format || (file.filename.split(".").pop() || "m4a"));
-
-    if (file.thumbnail_url) {
-      playerArt.src = file.thumbnail_url;
-      playerArt.classList.remove("hidden");
-      playerArtFallback.classList.add("hidden");
-    } else {
-      playerArt.classList.add("hidden");
-      playerArtFallback.classList.remove("hidden");
-    }
-
-    if (!isSame) {
-      audioEl.src = `/api/files/${encodeURIComponent(file.filename)}`;
-      audioEl.load();
-    }
-
-    if (autoplay) {
-      audioEl.play().catch(() => {});
-    }
-    renderLibrary();
-  }
-
-  function togglePlayFile(filename) {
-    if (state.activeFilename === filename) {
-      if (audioEl.paused) {
-        audioEl.play().catch(() => {});
-      } else {
-        audioEl.pause();
-      }
-      return;
-    }
-    loadTrack(filename, true);
-  }
-
-  function playOffset(delta) {
-    const list = getFilteredFiles();
-    if (list.length === 0) return;
-    const idx = list.findIndex((f) => f.filename === state.activeFilename);
-    const nextIdx = idx === -1 ? 0 : (idx + delta + list.length) % list.length;
-    loadTrack(list[nextIdx].filename, true);
-  }
-
-  function updatePlayButtonUI() {
-    state.isPlaying = !audioEl.paused && !audioEl.ended;
-    playIcon.classList.toggle("hidden", state.isPlaying);
-    pauseIcon.classList.toggle("hidden", !state.isPlaying);
-    renderLibrary();
-  }
-
   // SSE Live Updates
   function connectEvents() {
     if (state.eventSource) {
@@ -784,13 +559,7 @@
     es.addEventListener("snapshot", (ev) => {
       const data = JSON.parse(ev.data);
       state.jobs = data.jobs || [];
-      state.files = data.files || [];
-      // Mark already-completed jobs so page refresh doesn't re-trigger auto-save
-      for (const j of state.jobs) {
-        if (j.status === "completed") state.autoDownloadedJobs.add(j.id);
-      }
       renderQueue();
-      renderLibrary();
       updateStats();
     });
 
@@ -806,21 +575,16 @@
       updateStats();
 
       if (
-        job.status === "completed" &&
-        !state.autoDownloadedJobs.has(job.id)
+        job.status === "ready" &&
+        job.delivery_url &&
+        !state.triggeredDeliveries.has(job.id)
       ) {
-        state.autoDownloadedJobs.add(job.id);
-        const count = (job.output_files || []).length;
-        const fmt = formatUpper(job.audio_format || "m4a");
-        showToast(
-          count > 1 ? `Saved ${count} ${fmt} tracks!` : `${fmt} ready: ${job.title}`,
-          "success"
-        );
-        if (autoSaveToggle.checked && count === 1) {
-          triggerBrowserDownload(job.output_files[0]);
-        }
+        state.triggeredDeliveries.add(job.id);
+        triggerDirectDelivery(job.delivery_url, job.delivery_filename);
+      } else if (job.status === "delivered") {
+        showToast(`Delivered & wiped from server: ${job.title}`, "success");
       } else if (job.status === "failed") {
-        showToast(job.error || "Download failed", "error");
+        showToast(job.error || "Transfer failed", "error");
       }
     });
 
@@ -828,13 +592,6 @@
       const data = JSON.parse(ev.data);
       state.jobs = data.jobs || [];
       renderQueue();
-      updateStats();
-    });
-
-    es.addEventListener("library_update", (ev) => {
-      const data = JSON.parse(ev.data);
-      state.files = data.files || [];
-      renderLibrary();
       updateStats();
     });
 
@@ -847,7 +604,7 @@
             return;
           }
         } catch {
-          // Server truly unreachable
+          // Server unreachable
         }
       }
       statusPill.classList.remove("online");
@@ -934,6 +691,7 @@
     clearUrlBtn.classList.add("hidden");
     clearPreview();
     showError("");
+    buildCliPreview();
     urlInput.focus();
   });
 
@@ -944,6 +702,7 @@
         urlInput.value = text.trim();
         urlInput.focus();
         scheduleInspect();
+        buildCliPreview();
       } else {
         showToast("Clipboard is empty", "info");
       }
@@ -981,6 +740,7 @@
     if (val && isLikelyYouTubeUrl(val)) {
       inspectUrl(val, playlistToggle.checked);
     }
+    buildCliPreview();
   });
 
   downloadForm.addEventListener("submit", async (e) => {
@@ -1019,7 +779,7 @@
         method: "POST",
         body: JSON.stringify(payload),
       });
-      showToast(`Started ${formatUpper(state.format)} download!`, "info");
+      showToast(`Relaying ${formatUpper(state.format)} directly to your device...`, "info");
       urlInput.value = "";
       clearUrlBtn.classList.add("hidden");
       clearPreview();
@@ -1040,14 +800,6 @@
     }
   });
 
-  openFolderBtn.addEventListener("click", async () => {
-    try {
-      await api("/api/open-folder", { method: "POST", body: JSON.stringify({}) });
-    } catch (err) {
-      showToast(err.message, "error");
-    }
-  });
-
   queueList.addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
@@ -1059,105 +811,10 @@
         await api(`/api/downloads/${encodeURIComponent(btn.dataset.id)}/retry`, { method: "POST" });
       } else if (action === "dismiss-job") {
         await api(`/api/downloads/${encodeURIComponent(btn.dataset.id)}`, { method: "DELETE" });
-      } else if (action === "play-file") {
-        togglePlayFile(btn.dataset.file);
       }
     } catch (err) {
       showToast(err.message, "error");
     }
-  });
-
-  libraryList.addEventListener("click", async (e) => {
-    const btn = e.target.closest("[data-action]");
-    if (!btn) return;
-    const action = btn.dataset.action;
-    const filename = btn.dataset.file;
-
-    try {
-      if (action === "toggle-play") {
-        togglePlayFile(filename);
-      } else if (action === "reveal") {
-        await api("/api/open-folder", {
-          method: "POST",
-          body: JSON.stringify({ filename }),
-        });
-      } else if (action === "ask-delete") {
-        state.confirmDeleteFile = filename;
-        renderLibrary();
-        setTimeout(() => {
-          if (state.confirmDeleteFile === filename) {
-            state.confirmDeleteFile = null;
-            renderLibrary();
-          }
-        }, 4000);
-      } else if (action === "confirm-delete") {
-        state.confirmDeleteFile = null;
-        if (state.activeFilename === filename) {
-          audioEl.pause();
-          audioEl.removeAttribute("src");
-          state.activeFilename = null;
-          playerDeck.classList.add("hidden");
-          document.body.classList.remove("has-player");
-        }
-        await api(`/api/files/${encodeURIComponent(filename)}`, { method: "DELETE" });
-        showToast("Deleted track", "info");
-      }
-    } catch (err) {
-      showToast(err.message, "error");
-    }
-  });
-
-  searchInput.addEventListener("input", renderLibrary);
-  sortGroup.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-sort]");
-    if (!btn) return;
-    state.sortBy = btn.dataset.sort;
-    sortGroup.querySelectorAll(".seg-btn").forEach((b) =>
-      b.classList.toggle("active", b === btn)
-    );
-    renderLibrary();
-  });
-
-  // Audio events
-  audioEl.volume = Number(playerVolume.value);
-  playPauseBtn.addEventListener("click", () => {
-    if (!state.activeFilename) return;
-    if (audioEl.paused) {
-      audioEl.play().catch(() => {});
-    } else {
-      audioEl.pause();
-    }
-  });
-  prevTrackBtn.addEventListener("click", () => playOffset(-1));
-  nextTrackBtn.addEventListener("click", () => playOffset(1));
-  closePlayerBtn.addEventListener("click", () => {
-    audioEl.pause();
-    state.activeFilename = null;
-    playerDeck.classList.add("hidden");
-    document.body.classList.remove("has-player");
-    renderLibrary();
-  });
-
-  audioEl.addEventListener("play", updatePlayButtonUI);
-  audioEl.addEventListener("pause", updatePlayButtonUI);
-  audioEl.addEventListener("ended", () => {
-    updatePlayButtonUI();
-    playOffset(1);
-  });
-  audioEl.addEventListener("loadedmetadata", () => {
-    playerDuration.textContent = formatDuration(audioEl.duration);
-    playerSeek.max = Number.isFinite(audioEl.duration) ? audioEl.duration : 100;
-  });
-  audioEl.addEventListener("timeupdate", () => {
-    if (!Number.isFinite(audioEl.currentTime)) return;
-    playerCurrentTime.textContent = formatDuration(audioEl.currentTime);
-    playerSeek.value = audioEl.currentTime;
-  });
-  playerSeek.addEventListener("input", () => {
-    audioEl.currentTime = Number(playerSeek.value);
-  });
-  playerVolume.addEventListener("input", () => {
-    audioEl.volume = Number(playerVolume.value);
   });
 
   // Auth Listeners

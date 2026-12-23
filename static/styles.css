@@ -767,9 +767,13 @@ body.has-player {
 /* Stats Grid */
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.8fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 18px;
+}
+
+.stat-emerald {
+  color: var(--emerald);
 }
 
 .stat-card {
@@ -926,12 +930,17 @@ body.has-player {
   color: #fbbf24;
 }
 
-.badge-completed {
+.badge-ready {
   background: var(--emerald-soft);
   color: #34d399;
 }
 
-.badge-failed, .badge-cancelled {
+.badge-delivered {
+  background: var(--emerald-soft);
+  color: #34d399;
+}
+
+.badge-expired, .badge-failed, .badge-cancelled {
   background: var(--red-soft);
   color: #fca5a5;
 }
@@ -957,11 +966,11 @@ body.has-player {
   animation: shimmer 1.2s linear infinite;
 }
 
-.progress-fill.completed {
+.progress-fill.ready, .progress-fill.delivered {
   background: var(--emerald);
 }
 
-.progress-fill.failed, .progress-fill.cancelled {
+.progress-fill.expired, .progress-fill.failed, .progress-fill.cancelled {
   background: var(--red);
 }
 

@@ -26,7 +26,7 @@ if [[ "${1:-}" == "--uninstall" ]]; then
 fi
 
 # Sync app runtime outside ~/Documents so macOS launchd is never blocked by Documents TCC permissions
-mkdir -p "$RUNTIME_DIR" "$RUNTIME_DIR/downloads" "$LOG_DIR" "$LAUNCH_DIR"
+mkdir -p "$RUNTIME_DIR" "$LOG_DIR" "$LAUNCH_DIR"
 cp "${SRC_DIR}/server.py" "${SRC_DIR}/pyproject.toml" "${SRC_DIR}/uv.lock" "$RUNTIME_DIR/"
 rm -rf "${RUNTIME_DIR}/static"
 cp -R "${SRC_DIR}/static" "${RUNTIME_DIR}/static"
@@ -59,6 +59,7 @@ cat > "$SERVER_PLIST" <<EOF
     <string>127.0.0.1</string>
     <string>--port</string>
     <string>${PORT}</string>
+    <string>--no-access-log</string>
     <string>--proxy-headers</string>
     <string>--forwarded-allow-ips=127.0.0.1,::1</string>
   </array>

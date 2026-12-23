@@ -1,8 +1,8 @@
 # YouTube → Audio Studio
 
-A clean, lightweight web UI on top of **[`yt-dlp`](https://github.com/yt-dlp/yt-dlp)** and **FFmpeg**.
+A clean, **zero-storage** web UI on top of **[`yt-dlp`](https://github.com/yt-dlp/yt-dlp)** and **FFmpeg**.
 
-Instead of remembering `yt-dlp` command-line flags every time you want an audio file, paste a YouTube link into a clean dark dashboard, pick **M4A**, **Opus**, or **MP3** (or customize any `yt-dlp` CLI flags), watch live download progress, play tracks in the built-in audio deck, and save them to your device.
+Instead of remembering `yt-dlp` command-line flags every time you want an audio file, paste a YouTube link into a clean dark dashboard, pick **M4A**, **Opus**, or **MP3** (or customize any `yt-dlp` CLI flags), and watch the audio relay straight to your device's Downloads folder. **Nothing is stored on the server**—temporary scratch files are wiped before delivery, and the one-time in-memory delivery link self-destructs immediately after download (or after 2 minutes).
 
 Run it **locally on your computer in 30 seconds**, or put it on **your own domain** (`yt.yourdomain.com`) with built-in passcode protection so you can use it from your phone or anywhere.
 
@@ -10,10 +10,10 @@ Run it **locally on your computer in 30 seconds**, or put it on **your own domai
 
 ## Why Use This?
 
+- **Zero server storage & no download logs**: No persistent `downloads/` library, no history database, and `--no-access-log` enabled by default. Every file is handed to the requesting browser once and wiped immediately.
 - **Built directly on `yt-dlp`**: Uses the real `yt-dlp` Python engine and its official CLI flag parser—not a flaky third-party scraping site full of popups.
 - **Native M4A by default (zero quality loss)**: Remuxes YouTube's original AAC stream directly into `.m4a` with embedded album art and metadata—no lossy re-encoding, faster downloads, and smaller files than MP3.
-- **Full `yt-dlp` CLI flag support**: Expand **yt-dlp Flags** to toggle SponsorBlock, clip ranges (`--download-sections`), playlist slices (`--playlist-items`), rate limits, browser cookies, custom `-f` format selectors, chapters, or paste almost any standard `yt-dlp` CLI flag—with a live CLI command preview you can copy anytime.
-- **Built-in audio player & library**: Searchable track library with embedded cover art, scrubbing audio deck, and one-click auto-save to your browser.
+- **Full `yt-dlp` CLI flag support**: Expand **yt-dlp Flags** to toggle SponsorBlock, clip ranges (`--download-sections`), playlist slices (`--playlist-items`), rate limits, browser cookies, custom `-f` format selectors, chapters, or paste almost any standard `yt-dlp` CLI flag—with complete flag examples, clickable presets, and a live copyable CLI command preview.
 - **Ready for your own website**: Optional passcode login screen, signed `HttpOnly` cookies, brute-force rate limiting, and one-command Cloudflare Tunnel or Docker deployment.
 
 ---
@@ -31,7 +31,7 @@ cd youtube-audio-studio
 Open **http://127.0.0.1:8765** in your browser. Paste a YouTube link and click **Download M4A**!
 
 - No `.env` file or login is needed for local-only use.
-- Downloaded tracks are saved in `./downloads/` and playable directly in the browser.
+- Files download straight to your browser's `Downloads` folder and are immediately wiped from the server.
 - To run on a different port: `PORT=3000 ./start.sh`.
 
 ---
@@ -135,6 +135,8 @@ Copy `.env.example` to `.env` to customize settings:
 | `PORT` | `8765` | Local port for the FastAPI server. |
 | `SESSION_TTL_HOURS` | `168` | Login cookie duration in hours (default 7 days). |
 | `MAX_CONCURRENT_DOWNLOADS` | `2` | Maximum simultaneous downloads/extractions (`1`–`6`). |
+| `DELIVERY_TTL_SECONDS` | `120` | Seconds before an unclaimed one-time download link auto-wipes from RAM. |
+| `MAX_FILE_MB` | `250` | Safety cap on single relay size in MB. |
 | `ALLOW_BROWSER_COOKIES` | `0` | Set to `1` to allow `--cookies-from-browser` over remote connections (localhost-only by default). |
 | `HOSTED_MODE` | `0` | Set to `1` to force remote mode (hides local Finder/Explorer button). |
 | `AUTH_HINT` | *(empty)* | Optional subtle footer hint shown on the login screen. |
