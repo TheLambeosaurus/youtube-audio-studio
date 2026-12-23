@@ -1,0 +1,11 @@
+[project]
+name = "youtube-audio-studio"
+version = "0.2.0"
+description = "Clean self-hostable web UI on top of yt-dlp + FFmpeg for downloading YouTube audio as M4A, Opus, MP3, WAV, or FLAC"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.4",
+    "mutagen>=1.48.1",
+    "uvicorn[standard]>=0.58.0",
+    "yt-dlp[default]>=2026.12.12",
+]

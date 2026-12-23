@@ -1,0 +1,8 @@
+.venv/
+.env
+.session_secret
+downloads/
+logs/
+__pycache__/
+*.pyc
+.DS_Store

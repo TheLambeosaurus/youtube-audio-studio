@@ -1,0 +1,26 @@
+services:
+  ytmp3:
+    build: .
+    container_name: youtube-mp3-studio
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - HOSTED_MODE=1
+      - PORT=8765
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - ./downloads:/app/downloads
+      - ./.session_secret:/app/.session_secret
+
+  # Optional: add your Cloudflare Tunnel token from Zero Trust -> Networks -> Tunnels
+  # cloudflared:
+  #   image: cloudflare/cloudflared:latest
+  #   container_name: youtube-mp3-tunnel
+  #   restart: unless-stopped
+  #   command: tunnel --no-autoupdate run
+  #   environment:
+  #     - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+  #   depends_on:
+  #     - ytmp3
