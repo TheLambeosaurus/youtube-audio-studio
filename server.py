@@ -1,4 +1,4 @@
-"""YouTube to MP3 Downloader Dashboard — FastAPI Backend."""
+"""YouTube Audio Studio — FastAPI Backend (Web UI for yt-dlp + FFmpeg)."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
 WORK_DIR.mkdir(parents=True, exist_ok=True)
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
 
-SESSION_COOKIE_NAME = "ytmp3_session"
+SESSION_COOKIE_NAME = "ytaudio_session"
 SESSION_TTL_SECONDS = max(300, int(os.environ.get("SESSION_TTL_HOURS", "168")) * 3600)
 MAX_CONCURRENT_DOWNLOADS = max(1, min(6, int(os.environ.get("MAX_CONCURRENT_DOWNLOADS", "2"))))
 FORCE_HOSTED_MODE = os.environ.get("HOSTED_MODE", "").strip().lower() in ("1", "true", "yes")
@@ -844,7 +844,7 @@ class DownloadManager:
     def __init__(self, library: LibraryStore, hub: EventHub, max_workers: int = 2) -> None:
         self._library = library
         self._hub = hub
-        self._executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="ytmp3")
+        self._executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="ytaudio")
         self._lock = threading.Lock()
         self._jobs: dict[str, DownloadJob] = {}
         self._cancel_events: dict[str, threading.Event] = {}
@@ -1277,7 +1277,7 @@ async def lifespan(_app: FastAPI):
     download_manager.shutdown()
 
 
-app = FastAPI(title="YouTube MP3 Downloader Dashboard", lifespan=lifespan)
+app = FastAPI(title="YouTube Audio Studio", lifespan=lifespan)
 
 
 @app.middleware("http")

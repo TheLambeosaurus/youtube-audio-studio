@@ -1,7 +1,7 @@
 services:
-  ytmp3:
+  audio-studio:
     build: .
-    container_name: youtube-mp3-studio
+    container_name: youtube-audio-studio
     restart: unless-stopped
     env_file:
       - .env
@@ -17,10 +17,10 @@ services:
   # Optional: add your Cloudflare Tunnel token from Zero Trust -> Networks -> Tunnels
   # cloudflared:
   #   image: cloudflare/cloudflared:latest
-  #   container_name: youtube-mp3-tunnel
+  #   container_name: youtube-audio-tunnel
   #   restart: unless-stopped
   #   command: tunnel --no-autoupdate run
   #   environment:
   #     - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
   #   depends_on:
-  #     - ytmp3
+  #     - audio-studio

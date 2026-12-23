@@ -85,6 +85,8 @@ launchctl bootstrap "gui/$(id -u)" "$SERVER_PLIST"
 echo "Installed and started server LaunchAgent: ${SERVER_LABEL}"
 
 if [[ -f "$CONFIG_FILE" && -x "$CLOUDFLARED_BIN" ]]; then
+  TUNNEL_TARGET="$(awk '/^tunnel:/ {print $2; exit}' "$CONFIG_FILE")"
+  TUNNEL_TARGET="${TUNNEL_TARGET:-$TUNNEL_NAME}"
   cat > "$TUNNEL_PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -99,7 +101,7 @@ if [[ -f "$CONFIG_FILE" && -x "$CLOUDFLARED_BIN" ]]; then
     <string>--config</string>
     <string>${CONFIG_FILE}</string>
     <string>run</string>
-    <string>${TUNNEL_NAME}</string>
+    <string>${TUNNEL_TARGET}</string>
   </array>
   <key>RunAtLoad</key>
   <true/>
